@@ -16,6 +16,9 @@ jobs:
       - name: Checkout compatibility repository
         uses: actions/checkout@v4
 
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v2
+
       - name: Checkout upstream GPS source
         shell: pwsh
         run: |
