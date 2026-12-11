@@ -1,6 +1,6 @@
 --- a/III.GPS/dllmain.cpp
 +++ b/III.GPS/dllmain.cpp
-@@ -232,6 +232,105 @@
+@@ -232,6 +232,106 @@
  	return info;
  }
  
@@ -107,7 +107,7 @@
  void ProcessPathfind()
  {
  	DrawRadarMap();
-@@ -248,9 +347,13 @@
+@@ -248,9 +348,13 @@
  			GetPlaceInfo(&info);
  			if (info.targetPoint)
  			{
