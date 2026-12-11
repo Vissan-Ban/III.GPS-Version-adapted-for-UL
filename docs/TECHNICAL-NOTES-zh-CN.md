@@ -1,67 +1,87 @@
 # GTA III GPS × Open Limit Adjuster（OLA）兼容研究记录
 
-## 项目目标
+## 1. 项目目标与边界
 
-针对 GTA III 1.0 中 GPS 插件与 Open Limit Adjuster（OLA）的 Paths 调整器并存时，路线搜索可能把错误的路径对象传入 OLA 替换函数的问题，制作 GPS 单边兼容补丁。
+针对 GTA III 1.0 中 III.GPS.asi 与 OLA Paths 调整器并存时，GPS 可能把原版路径对象传入 OLA 替换函数的问题，制作 GPS 单边兼容补丁。
 
-约束：
+明确约束：
+
 - 只修改 GPS，不修改或重编译 OLA。
-- 保留 GPS 原有路线搜索参数、节点缓冲、路线绘制、雷达绘制与热键。
-- 不将未编译、未实测的源码称为可用成品。
+- 尽量保留原 GPS 路线搜索参数、节点缓冲、路线绘制、雷达绘制和热键。
+- 不把“补丁能应用”或“编译成功”误称为“游戏内兼容已修复”。
+- III.Upstate.asi 属于 UL 地图环境依赖，不是本轮修改目标。
+- 目标环境限定 GTA III 1.0 / Win32 x86；其他可执行文件版本不在已验证范围内。
 
-## 已核实的 OLA 机制
+## 2. 已核实的 OLA 机制
 
-研究对象为 OLA 仓库 `Adi23041999/III.VC.SA.LimitAdjuster` 的 `upstate` 分支。
+研究对象：Adi23041999/III.VC.SA.LimitAdjuster 的 upstate 分支。研究时记录的 OLA 源码提交：93b7c67ba2509816e437cf371041b6d2cf64a9bb。
 
-`src/limits/Paths/Paths.cpp` 中，`PathsIII::ChangeLimit` 在 `std::stoi(value) > 0` 时执行路径扩展补丁，其中包括：
+关键文件：
 
-```cpp
+- src/limits/Paths/Paths.cpp
+- src/limits/Paths/PathFindIII.cpp
+- src/limits/Paths/PathFindIII.h
+
+PathFindIII.cpp 定义全局对象 CPathFindRe TheNewPaths;，头文件以 extern 声明。启用 Paths 扩展时，PathsIII::ChangeLimit 执行的关键操作包括：
+
+~~~cpp
 WriteMemory(0x41C105, &TheNewPaths, true);
 WriteMemory(0x41C175, &TheNewPaths, true);
 MakeJMP(0x42B040, &CPathFindRe::DoPathSearch);
-```
+~~~
 
-`src/limits/Paths/PathFindIII.cpp` 定义全局对象 `CPathFindRe TheNewPaths;`；头文件声明该对象为 extern。
+这里的 WriteMemory 是把变量地址写入目标地址所指向的内存，不是复制对象内容。
 
-对用户提供的 GTA III 可执行文件（PE32，ImageBase 0x00400000）核对后，两个写入位置分别对应游戏指令中的 32 位立即数：
-- 0x41C104 指令的立即数位于 0x41C105；
-- 0x41C174 指令的立即数位于 0x41C175。
+## 3. GTA III 1.0 地址核验
 
-因此 OLA Paths 激活时，这两处由原版对象地址 0x008F6754 改写为 `&TheNewPaths`。与此同时，OLA 将 0x42B040 改为其 `CPathFindRe::DoPathSearch`。该函数以 this 指针访问扩展对象成员，所以 GPS 若仍传原版 0x008F6754，就会发生对象布局不匹配。
+用户提供的 gta3.exe 经核验：
 
-## 当前候选补丁策略
+- PE32 / x86
+- ImageBase：0x00400000
+- 两个被 OLA 写入的位置原始值均为 0x008F6754
+- 0x42B040 为原版 CPathFind::DoPathSearch 入口
 
-GPS 在执行原有 `DoPathSearch` 前解析活动对象：
+指令立即数位置：
 
-1. OLA 模块不存在：使用原版对象 0x008F6754。
-2. OLA 存在，但两处立即数仍是 0x008F6754：视为 Paths 调整器未启用，使用原版对象。
-3. 两处值不一致、读取失败或状态不完整：跳过本次路径搜索，不传递猜测的 this 指针。
-4. 两处值一致且通过 OLA PE 映像可写节区校验：将其作为扩展路径对象传给原有搜索函数指针。
+- 指令起点 0x41C104，32-bit immediate 位于 0x41C105
+- 指令起点 0x41C174，32-bit immediate 位于 0x41C175
 
-读取通过 VirtualQuery / ReadProcessMemory 进行边界与可读性检查；PE 校验限定为 32 位映像，并检查对象地址位于 OLA 映像的可写节区。
+因此，OLA Paths 激活后会把这两处原版路径对象指针改为 &TheNewPaths，并 Hook 0x42B040。GPS 原代码仍传 gPathfind = (void*)0x8F6754。如果 Hook 已生效，扩展函数就可能把原版对象按 CPathFindRe 布局解释，形成 this 对象布局不匹配。
 
-当对象无法安全解析时，只跳过路线搜索和路线绘制，不提前退出整个 ProcessPathfind，避免中断 GPS 其余处理。
+## 4. GPS 原始调用
 
-## 重要限制
+原 GPS 在 III.GPS/dllmain.cpp 中将函数入口与对象定义为：
 
-- 固定地址针对 GTA III 1.0。其他 exe 版本、修改过代码段的可执行文件尚未支持。
-- 模块检测名为 `III.OpenLimitAdjuster.asi`。如果用户将 OLA 改名，当前检测无法识别。
-- 目前只完成源码层静态分析和候选补丁审查，尚未由目标工具链编译，也未在游戏中运行验证。
-- 本补丁依赖 OLA Paths 当前实现的两个指针立即数锚点；未来 OLA 改动这些地址或机制时需重新核验。
-- GPS 原工程使用 Win32 / x86、VS v140 工具集。构建环境尚未在本项目中验证。
+~~~cpp
+DoPathSearch = (void(__thiscall *)(void *, unsigned char, CVector, int, CVector,
+    CPathNode **, short *, short, CVehicle *, float *, float, int))0x42B040;
+gPathfind = (void *)0x8F6754;
+~~~
 
-## 测试矩阵
+原有调用的寻路类型、起点、终点、节点缓冲、最大点数、车辆参数和距离参数均保留；补丁只在调用前解析第一个参数（路径对象）。
 
-| GPS | OLA | OLA Paths | 预期 |
-|---|---|---|---|
-| 启用 | 未加载 | — | 使用原版路径对象 |
-| 启用 | 已加载 | 未启用 | 使用原版路径对象 |
-| 启用 | 已加载 | 已启用 | 使用 OLA 的 TheNewPaths |
-| 启用 | 已加载 | 锚点异常 | 不执行路线搜索，不应崩溃 |
+## 5. 候选补丁策略
 
-## 下一阶段
+补丁文件：patches/0001-gta3-ola-pathfind-object.patch。
 
-- 将原始 GPS 工程文件与兼容补丁分开保存，确保可追溯。
-- 配置 Win32 Release 自动构建，确认工具链与依赖。
-- 编译后进行上述四组测试，并记录 OLA 版本、GPS 构建提交、游戏 exe 版本和日志。
-- 只有测试通过后才标记兼容版本或发布二进制。
+1. OLA 模块 III.OpenLimitAdjuster.asi 未加载：使用原版对象 0x008F6754。
+2. OLA 已加载，但两个对象锚点都仍为 0x008F6754：按 Paths 未接管对象处理，使用原版对象。
+3. 两处值相同、非零、非原版地址，且通过 OLA PE32 映像与可写节区检查：使用该地址。
+4. 两处值不一致、读取失败、PE 结构异常或地址不在 OLA 可写节区：返回空指针，跳过本次路线搜索和路线绘制。
+5. 无论寻路是否跳过，ProcessPathfind 中其余 GPS 处理仍继续执行。
+
+安全读取通过 VirtualQuery 与 ReadProcessMemory 检查内存区域、状态、保护属性和读取长度。模块校验检查 PE32 / I386 与映像大小；候选对象必须位于模块映像的可写节区并满足 4 字节对齐。
+
+## 6. 已知限制与风险
+
+- 固定地址只针对 GTA III 1.0；其他 exe 版本、修改过相关代码的 exe 未支持。
+- 模块检测使用精确名称 III.OpenLimitAdjuster.asi；重命名 OLA 后无法识别。
+- 目前只验证了源码机制、补丁应用和编译产物格式；游戏内对象布局、节点结构读取与绘制兼容仍未实测。
+- GPS 使用的节点结构与 OLA 扩展节点结构是否在绘制所读取字段上完全兼容，必须通过运行测试确认，不能只凭字段前部相似就推断。
+- OLA Paths 的初始化时机、配置状态与两个锚点的实际运行状态仍需实测。
+- 对锚点异常的安全退化只表示“不传递未经验证的对象指针”；它不等于证明所有异常状态下都不会崩溃。
+- 上游 GPS 的工程原始工具集为 VS v140；当前 CI 明确覆盖为 v143。工具集差异需保留记录。
+
+## 7. 测试矩阵
+
+见 [测试计划](TEST-PLAN-zh-CN.md)。在四类核心运行场景和多轮路线变更测试完成之前，不发布“已兼容”结论。
