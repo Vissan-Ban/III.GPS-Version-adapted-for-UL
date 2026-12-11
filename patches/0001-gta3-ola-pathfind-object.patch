@@ -91,8 +91,9 @@
 +	const DWORD ntAddress = moduleStart + static_cast<DWORD>(dos.e_lfanew);
 +	if (ntAddress < moduleStart ||
 +		!ReadProcessMemorySafe(reinterpret_cast<const void*>(ntAddress), &nt, sizeof(nt)) ||
-+		nt.Signature != IMAGE_NT_SIGNATURE || nt.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR32_MAGIC ||
-+		nt.OptionalHeader.SizeOfImage == 0)
++		nt.Signature != IMAGE_NT_SIGNATURE || nt.FileHeader.Machine != IMAGE_FILE_MACHINE_I386 ||
++		nt.FileHeader.SizeOfOptionalHeader != sizeof(IMAGE_OPTIONAL_HEADER32) ||
++		nt.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR32_MAGIC || nt.OptionalHeader.SizeOfImage == 0)
 +		return NULL;
 +
 +	// TheNewPaths is a static global in PathFindIII.cpp and must reside in
