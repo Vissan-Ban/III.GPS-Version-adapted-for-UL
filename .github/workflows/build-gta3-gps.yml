@@ -1,0 +1,44 @@
+name: Build GTA III GPS (Win32)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - dev/ola-pathfind-compat
+
+permissions:
+  contents: read
+
+jobs:
+  build-gta3-gps:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout compatibility repository
+        uses: actions/checkout@v4
+
+      - name: Checkout upstream GPS source
+        shell: pwsh
+        run: |
+          git clone --depth 1 https://github.com/ThirteenAG/III.VC.GPS.git upstream-gps
+          if ($LASTEXITCODE -ne 0) { throw "Could not clone upstream GPS source." }
+
+      - name: Apply GPS-side OLA compatibility patch
+        shell: pwsh
+        run: |
+          git -C upstream-gps apply --check "$env:GITHUB_WORKSPACE/patches/0001-gta3-ola-pathfind-object.patch"
+          if ($LASTEXITCODE -ne 0) { throw "Patch does not apply cleanly to upstream GPS." }
+          git -C upstream-gps apply "$env:GITHUB_WORKSPACE/patches/0001-gta3-ola-pathfind-object.patch"
+          if ($LASTEXITCODE -ne 0) { throw "Could not apply GPS compatibility patch." }
+
+      - name: Build GTA III GPS (x86 Release)
+        shell: pwsh
+        run: |
+          msbuild upstream-gps/III.GPS/III.GPS.vcxproj /m /v:minimal /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0
+          if ($LASTEXITCODE -ne 0) { throw "GTA III GPS build failed." }
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: III-GPS-OLA-compat-win32-release
+          path: upstream-gps/III.GPS/Release/*.asi
+          if-no-files-found: error
