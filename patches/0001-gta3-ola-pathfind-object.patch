@@ -1,0 +1,127 @@
+--- a/III.GPS/dllmain.cpp
++++ b/III.GPS/dllmain.cpp
+@@ -232,6 +232,106 @@
+ 	return info;
+ }
+ 
++// Safely read a small range from the current process. The GPS is intended for
++// GTA III 1.0, so the two game-code operands below are fixed-address anchors.
++static bool ReadProcessMemorySafe(const void* address, void* output, SIZE_T size)
++{
++	MEMORY_BASIC_INFORMATION mbi = { 0 };
++	if (!address || !VirtualQuery(address, &mbi, sizeof(mbi)))
++		return false;
++
++	const DWORD protection = mbi.Protect & 0xFF;
++	if (mbi.State != MEM_COMMIT || (mbi.Protect & PAGE_GUARD) ||
++		protection == PAGE_NOACCESS || protection == PAGE_EXECUTE)
++		return false;
++
++	const BYTE* begin = static_cast<const BYTE*>(address);
++	const BYTE* regionEnd = static_cast<const BYTE*>(mbi.BaseAddress) + mbi.RegionSize;
++	if (begin > regionEnd || size > static_cast<SIZE_T>(regionEnd - begin))
++		return false;
++
++	SIZE_T bytesRead = 0;
++	return ReadProcessMemory(GetCurrentProcess(), address, output, size, &bytesRead) != FALSE && bytesRead == size;
++}
++
++static bool IsWritableImageAddress(HMODULE module, DWORD imageSize, DWORD address,
++	const IMAGE_NT_HEADERS32& nt, DWORD sectionTableAddress)
++{
++	const DWORD moduleStart = reinterpret_cast<DWORD>(module);
++	if (imageSize > 0xFFFFFFFFu - moduleStart || address < moduleStart ||
++		address >= moduleStart + imageSize || (address & 3) != 0)
++		return false;
++
++	if (sectionTableAddress < moduleStart)
++		return false;
++	const DWORD sectionTableOffset = sectionTableAddress - moduleStart;
++	const SIZE_T sectionTableSize = static_cast<SIZE_T>(nt.FileHeader.NumberOfSections) * sizeof(IMAGE_SECTION_HEADER);
++	if (sectionTableOffset > imageSize || sectionTableSize > imageSize - sectionTableOffset)
++		return false;
++
++	for (WORD i = 0; i < nt.FileHeader.NumberOfSections; ++i)
++	{
++		IMAGE_SECTION_HEADER section = { 0 };
++		const DWORD currentAddress = sectionTableAddress + i * sizeof(IMAGE_SECTION_HEADER);
++		if (!ReadProcessMemorySafe(reinterpret_cast<const void*>(currentAddress), &section, sizeof(section)))
++			return false;
++
++		const DWORD sectionStart = moduleStart + section.VirtualAddress;
++		const DWORD sectionSize = section.Misc.VirtualSize;
++		if ((section.Characteristics & IMAGE_SCN_MEM_WRITE) && sectionSize != 0 &&
++			section.VirtualAddress < imageSize && sectionSize <= imageSize - section.VirtualAddress &&
++			address >= sectionStart && address - sectionStart < sectionSize)
++			return true;
++	}
++	return false;
++}
++
++// Resolve the path-finding object used by the active GTA III path system.
++// OLA's PathsIII::ChangeLimit rewrites the immediate operands at 0x41C105
++// and 0x41C175 from 0x008F6754 to &TheNewPaths, then hooks 0x42B040.
++// This detects that exact state without changing or importing OLA.
++static void* GetActivePathFindObject()
++{
++	HMODULE hOLA = GetModuleHandleA("III.OpenLimitAdjuster.asi");
++	if (!hOLA)
++		return gPathfind;
++
++	DWORD objectAddress1 = 0;
++	DWORD objectAddress2 = 0;
++	if (!ReadProcessMemorySafe(reinterpret_cast<const void*>(0x41C105), &objectAddress1, sizeof(objectAddress1)) ||
++		!ReadProcessMemorySafe(reinterpret_cast<const void*>(0x41C175), &objectAddress2, sizeof(objectAddress2)))
++		return NULL;
++
++	// OLA is loaded, but its Paths adjuster did not activate.
++	if (objectAddress1 == 0x008F6754 && objectAddress2 == 0x008F6754)
++		return gPathfind;
++
++	// A partial or unexpected patch is not safe to pass as __thiscall this.
++	if (objectAddress1 != objectAddress2 || objectAddress1 == 0 || objectAddress1 == 0x008F6754)
++		return NULL;
++
++	IMAGE_DOS_HEADER dos = { 0 };
++	if (!ReadProcessMemorySafe(hOLA, &dos, sizeof(dos)) || dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew <= 0)
++		return NULL;
++
++	const DWORD moduleStart = reinterpret_cast<DWORD>(hOLA);
++	IMAGE_NT_HEADERS32 nt = { 0 };
++	const DWORD ntAddress = moduleStart + static_cast<DWORD>(dos.e_lfanew);
++	if (ntAddress < moduleStart ||
++		!ReadProcessMemorySafe(reinterpret_cast<const void*>(ntAddress), &nt, sizeof(nt)) ||
++		nt.Signature != IMAGE_NT_SIGNATURE || nt.FileHeader.Machine != IMAGE_FILE_MACHINE_I386 ||
++		nt.FileHeader.SizeOfOptionalHeader != sizeof(IMAGE_OPTIONAL_HEADER32) ||
++		nt.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR32_MAGIC || nt.OptionalHeader.SizeOfImage == 0)
++		return NULL;
++
++	// TheNewPaths is a static global in PathFindIII.cpp and must reside in
++	// a writable section (.data/.bss) of the OLA PE image.
++	if (!IsWritableImageAddress(hOLA, nt.OptionalHeader.SizeOfImage, objectAddress1, nt, ntAddress + sizeof(IMAGE_NT_HEADERS32)))
++		return NULL;
++
++	return reinterpret_cast<void*>(objectAddress1);
++}
++
+ void ProcessPathfind()
+ {
+ 	DrawRadarMap();
+@@ -248,9 +348,13 @@
+ 			GetPlaceInfo(&info);
+ 			if (info.targetPoint)
+ 			{
+-				DoPathSearch(gPathfind, PATHNODE_VEHICLE_PATH, playerCar->m_sCoords.m_sMatrix.pos, -1, *info.targetPoint, (CPathNode**)gapPathNodes3, &gwPathNodesCount, MAX_POINTS, playerCar, NULL, 999999.0f, -1);
+-				if (gwPathNodesCount > 1)
+-					DrawPathFindLineIII(gaPathPoints, gwPathNodesCount, LINE_WIDTH / (*gRadarRange), info.color);
++				void* activePathFind = GetActivePathFindObject();
++				if (activePathFind)
++				{
++					DoPathSearch(activePathFind, PATHNODE_VEHICLE_PATH, playerCar->m_sCoords.m_sMatrix.pos, -1, *info.targetPoint, (CPathNode**)gapPathNodes3, &gwPathNodesCount, MAX_POINTS, playerCar, NULL, 999999.0f, -1);
++					if (gwPathNodesCount > 1)
++						DrawPathFindLineIII(gaPathPoints, gwPathNodesCount, LINE_WIDTH / (*gRadarRange), info.color);
++				}
+ 			}
+ 		}
+ 	}
+ }
