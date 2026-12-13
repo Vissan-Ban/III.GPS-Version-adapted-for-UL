@@ -4,15 +4,15 @@
 ![Platform](https://img.shields.io/badge/platform-Win32%20%7C%20x86-blue)
 ![Game](https://img.shields.io/badge/game-GTA%20III%201.0-orange)
 ![Language](https://img.shields.io/badge/language-C%2B%2B-00599C?logo=cplusplus&logoColor=white)
-![Status](https://img.shields.io/badge/status-build%20succeeded%20%7C%20runtime%20test%20pending-yellow)
+![Status](https://img.shields.io/badge/status-T1--T3%20reported%20pass-yellow)
 
 **中文 | English**
 
 本项目为 GTA III 1.0 的 III.GPS.asi 制作 GPS 侧兼容补丁，处理它与 GTA3 UL 地图环境所使用的 **Open Limit Adjuster（OLA）Paths 扩展**之间的路径对象冲突。
 
-> **当前状态：已完成静态机制分析、补丁应用和 Win32 Release 自动构建；尚未完成游戏内兼容性验证。**
+> **当前状态：静态机制分析、Win32 Release 自动构建已完成；T1–T3 三个核心游戏内场景已收到依次测试成功的反馈。**
 >
-> 构建成功不等于运行时修复已被证明。当前二进制仅供受控测试，不是正式稳定版。
+> 测试所用 ASI 哈希和完整环境记录尚未补齐；异常锚点故障注入也未验证。因此目前是“核心场景报告通过”，不是无条件稳定版声明。
 
 ## 项目范围
 
@@ -55,17 +55,17 @@ GitHub Actions 在 Windows Server 2022 上使用 MSBuild 构建 Win32 Release。
 - 上游提交：[9a12001c107bfa9c969ad62d0257d3e734153596](https://github.com/ThirteenAG/III.VC.GPS/commit/9a12001c107bfa9c969ad62d0257d3e734153596)
 - 兼容补丁：[patches/0001-gta3-ola-pathfind-object.patch](patches/0001-gta3-ola-pathfind-object.patch)
 
-[查看 GitHub Actions 构建记录](https://github.com/Vissan-Ban/III.GPS-Version-adapted-for-UL/actions/runs/48838491964)
+[查看最近一次 GitHub Actions 构建记录（Run #15）](https://github.com/Vissan-Ban/III.GPS-Version-adapted-for-UL/actions/runs/48844374735)
 
-最近一次已确认成功的构建（2026-12-11）：
+最近一次已确认成功的固定源码构建（2026-12-11）：
 
-- Commit：d0bdde6d8009c26741aa09ff33298ca7205285cb
-- Artifact：III-GPS-OLA-compat-win32-release
-- 产物：III.GPS.asi，PE32 / Intel 80386
-- ASI SHA-256：58ff9527c035d189bb29b90917696b43cd863ffc8402a1ca936023dc59e41bc7
-- Artifact ZIP SHA-256：e049680e5c337cdb89997df0863d1312158267427c325c706e2b1e0435b739a7
+- 兼容仓库 Commit：`09f61b5b11a748b6f691332fa123865c57aa40d5`
+- 上游 GPS Commit：`9a12001c107bfa9c969ad62d0257d3e734153596`
+- Artifact：`III-GPS-OLA-compat-win32-release`（56,006 bytes）
+- Artifact ZIP SHA-256：`d8352ea41f756e56365ce08375107df2675726164a993815465c0b8288be813f`
+- 构建状态：补丁应用、Win32 Release 编译、来源信息写入及上传全部成功
 
-Artifact 是 Actions 临时构建产物，有有效期；请从对应构建记录下载。它不是正式 Release。
+该 Artifact 是 Actions 临时构建产物，预计于 2027-03-11 过期；它不是正式 Release。当前尚未确认用户实际测试所用 ASI 与该次构建是否为同一二进制。
 
 ## 测试状态
 
@@ -73,12 +73,12 @@ Artifact 是 Actions 临时构建产物，有有效期；请从对应构建记�
 |---|---|
 | 补丁能应用到固定上游源码 | 已由 CI 验证 |
 | Win32 Release 编译成功 | 已由 CI 验证 |
-| GTA III 1.0，不加载 OLA | 待游戏内测试 |
-| OLA 已加载，Paths 未启用 | 待游戏内测试 |
-| OLA 已加载，Paths 已启用 | 待游戏内测试 |
-| OLA 锚点异常时的安全退化 | 待游戏内测试 |
+| T1：GTA III 1.0，不加载 OLA | 用户反馈通过 |
+| T2：OLA 已加载，Paths 未启用 | 用户反馈通过 |
+| T3：OLA 已加载，Paths 已启用 | 用户反馈通过 |
+| 异常锚点故障注入 | 未测试（非 T1–T3 核心场景） |
 
-详细步骤见 [测试计划](docs/TEST-PLAN-zh-CN.md)。请不要把当前构建当作已经验证兼容的稳定版。
+详细步骤和验证边界见 [测试计划](docs/TEST-PLAN-zh-CN.md)。T1–T3 已收到通过反馈；在补齐测试二进制哈希与环境记录、完成更长时间稳定性观察前，不标记为正式稳定版。
 
 ## 文档
 
@@ -106,6 +106,6 @@ A GPS-side compatibility patch for **GTA III 1.0**. The project addresses a path
 
 **Scope:** modify GPS only; do not modify or rebuild OLA. Preserve the original GPS path-search parameters, node buffer, drawing, radar and hotkey logic wherever possible. III.Upstate.asi is an environment dependency, not a target of this patch.
 
-**Current status:** static analysis, patch application and Win32 Release CI build are complete. In-game compatibility testing is still pending. A successful build is not proof of runtime compatibility.
+**Current status:** static analysis and the pinned Win32 Release CI build are complete. The tester has reported successful sequential results for the three core scenarios (T1–T3). Exact test-binary provenance and environment details are not yet archived; fault-injection and extended stability testing remain outstanding.
 
 See the Chinese technical documents above for the verified address-level findings, implementation strategy, reproducible build details and test matrix.
