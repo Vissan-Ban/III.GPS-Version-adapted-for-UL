@@ -1,6 +1,6 @@
 # 项目时间线与研究里程碑
 
-> 从最初发现 GPS 与 UL 地图环境共存问题，到形成 GPS 单边兼容补丁和首个自动构建产物。未验证的运行时结论均明确标注为待测。
+> 记录 GPS 与 UL 地图环境的兼容性研究、GPS 单边补丁、自动构建和游戏内验证反馈。区分源码分析、CI 构建与实际运行测试。
 
 ## M0 — 问题提出与范围收敛
 
@@ -47,19 +47,42 @@
 Windows x86 Release 自动构建经历两次失败后成功：
 
 1. 第一轮：补丁 diff hunk 元数据不正确，导致无法应用；随后修正 hunk。
-2. 第二轮：Windows runner 未将 msbuild 加入 PATH；加入 microsoft/setup-msbuild@v2。
-3. 第三轮：补丁成功应用、Win32 Release 编译成功、ASI artifact 上传成功。
+2. 第二轮：Windows runner 未将 msbuild 加入 PATH；加入 microsoft/setup-msbuild。
+3. 后续：补丁成功应用、Win32 Release 编译成功、ASI artifact 上传成功。
 
-## M6 — 首个可测试构建（2026-12-11）
+## M6 — 固定上游源码与构建来源记录（2026-12-11）
 
-- Actions Run：[48838491964](https://github.com/Vissan-Ban/III.GPS-Version-adapted-for-UL/actions/runs/48838491964)
-- 兼容仓库提交：d0bdde6d8009c26741aa09ff33298ca7205285cb
-- Artifact：III-GPS-OLA-compat-win32-release
-- 产物：III.GPS.asi，101,888 bytes，PE32 / Intel i386
-- ASI SHA-256：58ff9527c035d189bb29b90917696b43cd863ffc8402a1ca936023dc59e41bc7
+- 上游 GPS 固定提交：`9a12001c107bfa9c969ad62d0257d3e734153596`。
+- Windows 2022 / MSBuild / Win32 Release 自动构建。
+- 构建产物附带 `build-info.txt`，记录兼容仓库提交、上游提交、目标平台和工具集。
+- Run #15 成功： [Actions 48844374735](https://github.com/Vissan-Ban/III.GPS-Version-adapted-for-UL/actions/runs/48844374735)。
 
-**里程碑定义：首个构建产物已生成，不代表运行时兼容已通过。**
+## M7 — 核心游戏内场景通过反馈（2026-12-13）
 
-## M7 — 下一阶段：游戏内验证
+测试者反馈按顺序完成原定核心矩阵 T1–T3，三个场景均成功：
 
-按 [测试计划](TEST-PLAN-zh-CN.md) 完成原版、OLA 未启用 Paths、OLA 启用 Paths、锚点异常四类场景。记录游戏 exe、OLA 版本与文件名、配置、GPS ASI 哈希、路线位置、重复次数和崩溃信息。只有运行测试支持结论后，才考虑稳定版标记与正式 Release。
+- **T1：** 不加载 OLA，GPS 使用原版路径对象。
+- **T2：** 加载 OLA，但不启用 Paths，GPS 使用原版路径对象。
+- **T3：** 加载 OLA 并启用 Paths，GPS 使用 OLA TheNewPaths。
+
+这项记录是测试者明确反馈的结果。测试所用 GPS ASI SHA-256、gta3.exe SHA-256、OLA 精确版本/模块信息、路线地点和重复次数尚未补录，因此结论限定为“三个核心场景已报告通过”，不扩大为所有环境稳定或正式稳定版。
+
+**T4 不属于 T1–T3 核心矩阵。** 它是额外设计的异常锚点故障注入测试：在可恢复的独立副本中人为制造锚点异常，预期 GPS 跳过本次路径搜索。该分支尚无独立游戏内验证结论。
+
+## M8 — 最新文档版本的 CI 构建（2026-12-13）
+
+- 兼容仓库提交：`42d829d0c31aaf01e4d150798ea6efc3d08ee196`。
+- Run #17： [Actions 49118668725](https://github.com/Vissan-Ban/III.GPS-Version-adapted-for-UL/actions/runs/49118668725)。
+- 补丁应用、Win32 Release 编译、构建来源信息写入和 Artifact 上传全部成功。
+- Artifact：`III-GPS-OLA-compat-win32-release`，56,003 bytes。
+- Artifact ZIP SHA-256：`6cb0c5de06a5df8ff358bab8e5651778a857de2a423772a84e7616d3bb887dae`。
+- Artifact 预计于 2027-03-13 过期；它仍是临时 Actions 构建产物，不是正式 Release。
+
+## M9 — 收尾事项
+
+1. 如能取得本轮实际测试文件，补录测试 ASI 与游戏 exe 哈希、OLA 版本和配置。
+2. 对同一构建继续进行更长时间、多路线和跨区域观察；这是增强验证，不改变 T1–T3 的编号。
+3. 视需要在独立副本进行 T4 故障注入；不把它作为前三项核心场景的前置条件。
+4. 更新 PR 说明和构建状态文字；确认 PR 文件与最新分支一致。
+5. 用户确认后将 PR 从 Draft 改为 Ready；再经用户明确授权合并。
+6. 合并后再决定是否制作正式 Release。
