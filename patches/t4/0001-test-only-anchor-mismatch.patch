@@ -3,8 +3,8 @@ diff --git a/III.GPS/dllmain.cpp b/III.GPS/dllmain.cpp
 +++ b/III.GPS/dllmain.cpp
 @@ -2,6 +2,9 @@
  #include <string>
- #include "..\\common\\common.h"
- #include "..\\common\\injector\\injector.hpp"
+ #include "..\common\common.h"
+ #include "..\common\injector\injector.hpp"
 +
 +// TEST BUILD ONLY. This define is added only by the dedicated T4 workflow.
 +#define GPS_OLA_T4_INJECT_ANCHOR_MISMATCH
@@ -24,12 +24,12 @@ diff --git a/III.GPS/dllmain.cpp b/III.GPS/dllmain.cpp
 +	char* lastSeparator = NULL;
 +	for (char* p = path; *p; ++p)
 +	{
-+		if (*p == '\\\\' || *p == '/')
++		if (*p == '\\' || *p == '/')
 +			lastSeparator = p;
 +	}
 +	if (!lastSeparator || length + sizeof("gps_ola_t4_test.log") > MAX_PATH)
 +		return;
-+	*(lastSeparator + 1) = '\\0';
++	*(lastSeparator + 1) = '\0';
 +	lstrcatA(path, "gps_ola_t4_test.log");
 +
 +	HANDLE file = CreateFileA(path, FILE_APPEND_DATA, FILE_SHARE_READ, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
@@ -43,23 +43,23 @@ diff --git a/III.GPS/dllmain.cpp b/III.GPS/dllmain.cpp
 +
  static bool IsWritableImageAddress(HMODULE module, DWORD imageSize, DWORD address,
  	const IMAGE_NT_HEADERS32& nt, DWORD sectionTableAddress)
-@@ -313,6 +345,23 @@ static void* GetActivePathFindObject()
+@@ -313,6 +345,24 @@ static void* GetActivePathFindObject()
  	if (!ReadProcessMemorySafe(reinterpret_cast<const void*>(0x41C105), &objectAddress1, sizeof(objectAddress1)) ||
  		!ReadProcessMemorySafe(reinterpret_cast<const void*>(0x41C175), &objectAddress2, sizeof(objectAddress2)))
  		return NULL;
  
 +#ifdef GPS_OLA_T4_INJECT_ANCHOR_MISMATCH
-+	// Only inject while both anchors indicate an active, non-vanilla OLA Paths object.
-+	// Change the local snapshot only; the executable and OLA memory remain untouched.
++	// Inject only when both real anchors agree on an active OLA Paths object.
++	// Only this local snapshot is changed; no game/OLA memory is written.
 +	static bool t4InjectionLogged = false;
 +	static bool t4FallbackLogged = false;
-+	if (objectAddress1 != 0 && objectAddress2 != 0 &&
-+		objectAddress1 != 0x008F6754 && objectAddress2 != 0x008F6754)
++	if (objectAddress1 != 0 && objectAddress1 == objectAddress2 &&
++		objectAddress1 != 0x008F6754)
 +	{
 +		if (!t4InjectionLogged)
 +		{
 +			char message[160] = { 0 };
-+			wsprintfA(message, "T4: injected local anchor mismatch; original1=0x%08lX original2=0x%08lX\\r\\n", objectAddress1, objectAddress2);
++			wsprintfA(message, "T4: injected local anchor mismatch; original1=0x%08lX original2=0x%08lX\r\n", objectAddress1, objectAddress2);
 +			LogT4TestEvent(message);
 +			t4InjectionLogged = true;
 +		}
@@ -77,7 +77,7 @@ diff --git a/III.GPS/dllmain.cpp b/III.GPS/dllmain.cpp
 +#ifdef GPS_OLA_T4_INJECT_ANCHOR_MISMATCH
 +		if (!t4FallbackLogged)
 +		{
-+			LogT4TestEvent("T4: mismatch fallback reached; this path-search call was skipped.\\r\\n");
++			LogT4TestEvent("T4: mismatch fallback reached; this path-search call was skipped.\r\n");
 +			t4FallbackLogged = true;
 +		}
 +#endif
