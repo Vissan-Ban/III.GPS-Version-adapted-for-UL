@@ -105,7 +105,7 @@ if (objectAddress1 != objectAddress2 || objectAddress1 == 0 || objectAddress1 ==
 '@
 $source = $guardRegex.Replace($source, $guardReplacement.TrimEnd(), 1)
 
-if (($source | Select-String -Pattern "GPS_OLA_T4_INJECT_ANCHOR_MISMATCH" -AllMatches).Matches.Count -lt 3) {
+if ([regex]::Matches($source, "GPS_OLA_T4_INJECT_ANCHOR_MISMATCH").Count -lt 3) {
     throw "T4 compile-time instrumentation is incomplete."
 }
 Set-Content -Path $sourcePath -Value $source -NoNewline
