@@ -1,9 +1,10 @@
 $ErrorActionPreference = "Stop"
-$nl = "\`n"
+$nl = [string][char]10
+$tab = [string][char]9
 
 $sourcePath = "upstream-gps/III.GPS/dllmain.cpp"
 $source = Get-Content -Raw -Path $sourcePath
-$source = [regex]::Replace($source, "\r\n?", "\`n")
+$source = [regex]::Replace($source, "\r\n?", $nl)
 
 $include = '#include "..\common\injector\injector.hpp"'
 if (-not $source.Contains($include)) {
@@ -58,7 +59,7 @@ static void LogT4TestEvent(const char* message)
 $idx = $source.IndexOf($loggerMarker, [StringComparison]::Ordinal)
 $source = $source.Insert($idx, $logger)
 
-$anchorMarker = "\`t// OLA is loaded, but its Paths adjuster did not activate."
+$anchorMarker = $tab + "// OLA is loaded, but its Paths adjuster did not activate."
 if (([regex]::Matches($source, [regex]::Escape($anchorMarker))).Count -ne 1) {
     throw "Could not uniquely locate the OLA Paths state decision."
 }
@@ -82,11 +83,11 @@ $injection = @'
 
 '@
 $idx = $source.IndexOf($anchorMarker, [StringComparison]::Ordinal)
-$lineStart = $source.LastIndexOf("\`n", $idx)
+$lineStart = $source.LastIndexOf($nl, $idx)
 if ($lineStart -lt 0) { $lineStart = 0 } else { $lineStart++ }
 $source = $source.Insert($lineStart, $injection)
 
-$oldGuard = "\`tif (objectAddress1 != objectAddress2 || objectAddress1 == 0 || objectAddress1 == 0x008F6754)" + "\`n" + "\`t\`treturn NULL;"
+$oldGuard = $tab + "if (objectAddress1 != objectAddress2 || objectAddress1 == 0 || objectAddress1 == 0x008F6754)" + $nl + $tab + $tab + "return NULL;"
 if (([regex]::Matches($source, [regex]::Escape($oldGuard))).Count -ne 1) {
     throw "Could not uniquely locate the existing mismatch fallback guard."
 }
