@@ -1,0 +1,85 @@
+name: Build GTA III GPS T4 fault-injection test (TEST ONLY)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  UPSTREAM_GPS_REPOSITORY: https://github.com/ThirteenAG/III.VC.GPS.git
+  UPSTREAM_GPS_COMMIT: 9a12001c107bfa9c969ad62d0257d3e734153596
+
+jobs:
+  build-gta3-gps-t4:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout isolated T4 test branch
+        uses: actions/checkout@v4
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Checkout pinned upstream GPS source
+        shell: pwsh
+        run: |
+          git init upstream-gps
+          git -C upstream-gps remote add origin "$env:UPSTREAM_GPS_REPOSITORY"
+          git -C upstream-gps fetch --depth 1 origin "$env:UPSTREAM_GPS_COMMIT"
+          if ($LASTEXITCODE -ne 0) { throw "Could not fetch the pinned upstream GPS commit." }
+          git -C upstream-gps checkout --detach "$env:UPSTREAM_GPS_COMMIT"
+          if ($LASTEXITCODE -ne 0) { throw "Could not check out the pinned upstream GPS commit." }
+          $actual = git -C upstream-gps rev-parse HEAD
+          if ($actual -ne $env:UPSTREAM_GPS_COMMIT) { throw "Upstream GPS commit does not match the pin." }
+          "Pinned upstream: $actual" | Out-File -FilePath "$env:GITHUB_STEP_SUMMARY" -Append
+
+      - name: Apply production compatibility patch
+        shell: pwsh
+        run: |
+          git -C upstream-gps apply --check "$env:GITHUB_WORKSPACE/patches/0001-gta3-ola-pathfind-object.patch"
+          if ($LASTEXITCODE -ne 0) { throw "Production compatibility patch does not apply." }
+          git -C upstream-gps apply "$env:GITHUB_WORKSPACE/patches/0001-gta3-ola-pathfind-object.patch"
+          if ($LASTEXITCODE -ne 0) { throw "Could not apply production compatibility patch." }
+
+      - name: Apply T4-only fault injection
+        shell: pwsh
+        run: |
+          git -C upstream-gps apply --check "$env:GITHUB_WORKSPACE/patches/t4/0001-test-only-anchor-mismatch.patch"
+          if ($LASTEXITCODE -ne 0) { throw "T4-only patch does not apply." }
+          git -C upstream-gps apply "$env:GITHUB_WORKSPACE/patches/t4/0001-test-only-anchor-mismatch.patch"
+          if ($LASTEXITCODE -ne 0) { throw "Could not apply T4-only patch." }
+          if (-not (Select-String -Path upstream-gps/III.GPS/dllmain.cpp -Pattern "GPS_OLA_T4_INJECT_ANCHOR_MISMATCH" -Quiet)) { throw "T4 injection define is missing." }
+
+      - name: Build GTA III GPS T4 test binary (x86 Release)
+        shell: pwsh
+        run: |
+          msbuild upstream-gps/III.GPS/III.GPS.vcxproj /m /v:minimal /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0
+          if ($LASTEXITCODE -ne 0) { throw "T4 test build failed." }
+
+      - name: Stage test-only artifact
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path artifact | Out-Null
+          $asi = Get-ChildItem upstream-gps/III.GPS/Release -Filter *.asi | Select-Object -First 1
+          if (-not $asi) { throw "No ASI output was produced." }
+          Copy-Item $asi.FullName artifact/
+          $hash = (Get-FileHash $asi.FullName -Algorithm SHA256).Hash
+          @(
+            "WARNING: TEST-ONLY T4 FAULT-INJECTION BUILD. DO NOT USE AS A NORMAL GPS RELEASE."
+            "ASI file: $($asi.Name)"
+            "ASI SHA-256: $hash"
+            "Purpose: force a local copy of matching active OLA Paths anchor values to mismatch."
+            "No executable or OLA memory is modified by the injection."
+            "Expected runtime evidence: gps_ola_t4_test.log beside gta3.exe."
+            "Upstream GPS commit: $env:UPSTREAM_GPS_COMMIT"
+            "Target: GTA III 1.0 / Win32 x86"
+            "Configuration: Release / test-only"
+          ) | Set-Content artifact/T4-TEST-ONLY-README.txt
+          "T4 test-only binary staged. SHA-256: $hash" | Out-File -FilePath "$env:GITHUB_STEP_SUMMARY" -Append
+
+      - name: Upload T4 test-only artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: III-GPS-OLA-T4-FAULT-INJECTION-TEST-ONLY
+          path: artifact/*
+          if-no-files-found: error
