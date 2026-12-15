@@ -44,14 +44,12 @@ jobs:
           git -C upstream-gps apply "$env:GITHUB_WORKSPACE/patches/0001-gta3-ola-pathfind-object.patch"
           if ($LASTEXITCODE -ne 0) { throw "Could not apply production compatibility patch." }
 
-      - name: Apply T4-only fault injection
+      - name: Inject T4-only mismatch into local source snapshot
         shell: pwsh
         run: |
-          git -C upstream-gps apply --check "$env:GITHUB_WORKSPACE/patches/t4/0001-test-only-anchor-mismatch.patch"
-          if ($LASTEXITCODE -ne 0) { throw "T4-only patch does not apply." }
-          git -C upstream-gps apply "$env:GITHUB_WORKSPACE/patches/t4/0001-test-only-anchor-mismatch.patch"
-          if ($LASTEXITCODE -ne 0) { throw "Could not apply T4-only patch." }
-          if (-not (Select-String -Path upstream-gps/III.GPS/dllmain.cpp -Pattern "GPS_OLA_T4_INJECT_ANCHOR_MISMATCH" -Quiet)) { throw "T4 injection define is missing." }
+          & "$env:GITHUB_WORKSPACE/patches/t4/Inject-T4.ps1"
+          if ($LASTEXITCODE -ne 0) { throw "T4 source injection failed." }
+          if (-not (Select-String -Path upstream-gps/III.GPS/dllmain.cpp -Pattern "T4: mismatch fallback reached" -Quiet)) { throw "T4 fallback logger was not inserted." }
 
       - name: Build GTA III GPS T4 test binary (x86 Release)
         shell: pwsh
