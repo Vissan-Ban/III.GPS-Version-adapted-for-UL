@@ -2,6 +2,9 @@ name: Build GTA III GPS T4 fault-injection test (TEST ONLY)
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - dev/t4-fault-injection-test
 
 permissions:
   contents: read
