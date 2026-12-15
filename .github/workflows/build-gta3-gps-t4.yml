@@ -48,8 +48,8 @@ jobs:
         shell: pwsh
         run: |
           & "$env:GITHUB_WORKSPACE/patches/t4/Inject-T4.ps1"
-          if ($LASTEXITCODE -ne 0) { throw "T4 source injection failed." }
           if (-not (Select-String -Path upstream-gps/III.GPS/dllmain.cpp -Pattern "T4: mismatch fallback reached" -Quiet)) { throw "T4 fallback logger was not inserted." }
+          if (-not (Select-String -Path upstream-gps/III.GPS/dllmain.cpp -Pattern "objectAddress2 \^= 4" -Quiet)) { throw "T4 local mismatch injection was not inserted." }
 
       - name: Build GTA III GPS T4 test binary (x86 Release)
         shell: pwsh
